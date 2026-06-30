@@ -776,3 +776,75 @@ CREATE TABLE refund_records (
     CONSTRAINT fk_refund_records_payment_order FOREIGN KEY (payment_id, order_id) REFERENCES payments (id, order_id),
     CONSTRAINT fk_refund_records_currency FOREIGN KEY (currency_code) REFERENCES currencies (currency_code)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '退款记录';
+
+
+-- ============================================================
+-- 智能客服系统表（chat / work order / FAQ / trace）
+-- ============================================================
+CREATE TABLE IF NOT EXISTS chat_sessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(40) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(200) NULL,
+    state JSON NULL COMMENT '会话状态快照：active_task / interrupted_tasks / last_intent',
+    message_count INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    closed_at DATETIME NULL,
+    UNIQUE KEY uk_chat_sessions_sid (session_id),
+    KEY idx_chat_sessions_user (user_id, updated_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '智能客服会话';
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(40) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    message_id VARCHAR(40) NOT NULL,
+    role VARCHAR(10) NOT NULL COMMENT 'user / bot',
+    `text` TEXT NULL,
+    payload JSON NULL COMMENT '业务对象卡片、追问提示、确认选项等结构化内容',
+    intent VARCHAR(40) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_chat_messages_session (session_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '智能客服会话消息';
+
+CREATE TABLE IF NOT EXISTS chat_traces (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    session_id VARCHAR(40) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    message_id VARCHAR(40) NOT NULL,
+    trace JSON NOT NULL COMMENT '单轮对话处理轨迹：意图识别/槽位/动作/回复及耗时',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_chat_traces_session (session_id, id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '智能客服对话处理轨迹';
+
+CREATE TABLE IF NOT EXISTS work_orders (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    ticket_no VARCHAR(50) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    session_id VARCHAR(40) NULL,
+    ticket_type_code VARCHAR(20) NOT NULL COMMENT 'after_sale=售后, complaint=投诉, refund=退款, consultation=咨询',
+    order_id BIGINT UNSIGNED NULL,
+    order_no VARCHAR(50) NULL,
+    description TEXT NOT NULL,
+    status_code VARCHAR(20) NOT NULL DEFAULT 'open' COMMENT 'open=待处理, processing=处理中, resolved=已解决, closed=已关闭',
+    priority_code VARCHAR(20) NOT NULL DEFAULT 'normal',
+    expected_hours INT NOT NULL DEFAULT 24,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_work_orders_no (ticket_no),
+    KEY idx_work_orders_user (user_id, status_code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客服工单';
+
+CREATE TABLE IF NOT EXISTS kb_faq_items (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    category_code VARCHAR(40) NOT NULL COMMENT 'policy_refund=退款政策, policy_booking=预订规则, policy_travel=出行须知, platform=平台规则',
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL,
+    keywords TEXT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    status_code VARCHAR(20) NOT NULL DEFAULT 'active',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY idx_kb_faq_category (category_code, sort_order)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'FAQ 知识库';
